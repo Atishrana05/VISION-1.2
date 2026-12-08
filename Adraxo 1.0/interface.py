@@ -27,7 +27,7 @@ else:
     W, H = 1280, 800
 K = H / 720.0                    # scale factor for sizes/thickness
 GLOW = [1.0]                     # glow strength (change live with [ and ])
-WIN = "VISION"
+WIN = "ADRAXO"
 F = 1.5 * H                      # focal length
 AUTO_SPEED = 0.25                # rad/sec (slow continuous rotation)
 ZOOM_MIN, ZOOM_MAX = 0.45, 3.6
@@ -39,8 +39,8 @@ C_DEEP = (215, 95, 20)
 C_TEXT = (255, 235, 140)
 C_WHITE = (255, 250, 235)
 
-# ---- While Vision speaks the interface turns red (vision.py writes this file) ----
-STATE_FILE = os.path.join(tempfile.gettempdir(), "vision_state.txt")
+# ---- While ADRAXO speaks the interface turns red (Adraxo.py writes this file) ----
+STATE_FILE = os.path.join(tempfile.gettempdir(), "adraxo_state.txt")
 _BLUE = dict(C_BRIGHT=C_BRIGHT, C_MID=C_MID, C_DEEP=C_DEEP, C_TEXT=C_TEXT, C_WHITE=C_WHITE)
 _RED = dict(C_BRIGHT=(70, 70, 255), C_MID=(38, 42, 232), C_DEEP=(18, 22, 190),
             C_TEXT=(135, 145, 255), C_WHITE=(235, 240, 255))
@@ -852,7 +852,7 @@ def main():
         S["pitch"] = max(-1.4, min(1.4, S["pitch"]))
         S["zoom"] += (S["zoom_t"] - S["zoom"]) * min(1.0, dt * 8)
 
-        # Red (smooth fade) while Vision speaks, blue otherwise
+        # Red (smooth fade) while ADRAXO speaks, blue otherwise
         target = 1.0 if vision_speaking() else 0.0
         if abs(target - RED_K[0]) > 0.002:
             RED_K[0] += (target - RED_K[0]) * min(1.0, dt * 7.0)
