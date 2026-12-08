@@ -1206,10 +1206,13 @@ def execute_intent(intent, args, original_command):
             speak(reply)
 
     elif intent == "clear_notes":
-        memory = load_memory()
-        memory["notes"] = []
-        save_memory(memory)
-        reply = "All your notes have been cleared"
+        if _confirm_voice("This will permanently clear all saved notes. Do you want to continue?"):
+            memory = load_memory()
+            memory["notes"] = []
+            save_memory(memory)
+            reply = "All saved notes have been cleared."
+        else:
+            reply = "Okay, I kept your notes."
         speak(reply)
 
     elif intent == "history":
@@ -1227,8 +1230,11 @@ def execute_intent(intent, args, original_command):
             speak(reply)
 
     elif intent == "clear_memory":
-        save_memory({"name": "", "notes": [], "last_conversation": []})
-        reply = "Memory cleared successfully"
+        if _confirm_voice("This will erase your saved name, notes and recent conversation history. Do you want to continue?"):
+            save_memory({"name": "", "notes": [], "last_conversation": []})
+            reply = "Memory cleared."
+        else:
+            reply = "No problem. Your memory is unchanged."
         speak(reply)
 
     elif intent == "introduce":
@@ -1247,10 +1253,13 @@ def execute_intent(intent, args, original_command):
         exit_active_mode()
 
     elif intent == "stop":
-        reply = "Shutting down. Goodbye Sir"
+        if _confirm_voice("Do you want me to close ADRAXO now?"):
+            reply = "Closing ADRAXO. See you soon."
+            speak(reply)
+            save_conversation(original_command, reply)
+            raise SystemExit
+        reply = "All good. I'm staying here."
         speak(reply)
-        save_conversation(original_command, reply)
-        raise SystemExit
 
     return reply
 
@@ -1261,7 +1270,8 @@ def process_command(command):
         raw, cmd = prepare_command(original)
         intent, args = detect_intent(cmd, raw)
 
-        if intent is None:
+        compound_request = has_any(raw, [" and ", " then ", " also ", " aur ", " phir ", " uske baad "])
+        if intent is None or compound_request:
             if len(cmd.split()) < 2:
                 print(f"Ignored short/noisy input: {cmd}")
                 return
