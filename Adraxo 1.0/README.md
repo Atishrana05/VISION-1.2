@@ -39,7 +39,7 @@ Run ADRAXO:
 .\.venv\Scripts\python.exe Adraxo.py
 \`\`\`
 
-ADRAXO should open its interface, greet you and begin listening. Vosk speech recognition works offline when its model folder is present. ADRAXO checks `models/vosk-model-small-en-us-0.15` inside this project and `~/ADRAXO_AI_Phase1/models/vosk-model-small-en-us-0.15`. You can also set `ADRAXO_VOSK_MODEL` to another model folder. If no local model is found, speech recognition falls back to Google's online service. Neural voice through edge-tts needs internet; pyttsx3 is the offline fallback. Ollama must be running for local AI answers.
+ADRAXO should open its interface, greet you and begin listening. Vosk speech recognition works offline when its model folder is present. ADRAXO checks `models/vosk-model-small-en-us-0.15` inside this project and `C:\\ADRAXO_AI_Phase1\\models\\vosk-model-small-en-us-0.15`. You can also set `ADRAXO_VOSK_MODEL` to another model folder. If no local model is found, speech recognition falls back to Google's online service. Neural voice through edge-tts needs internet; pyttsx3 is the offline fallback. Ollama must be running for local AI answers.
 
 ## Windows audio permissions
 
