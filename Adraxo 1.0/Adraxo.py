@@ -42,6 +42,13 @@ try:
 except Exception:
     HAS_EDGE = False
 
+try:
+    from vosk import Model as VoskModel, KaldiRecognizer
+    HAS_VOSK = True
+except Exception:
+    VoskModel = KaldiRecognizer = None
+    HAS_VOSK = False
+
 
 # ==================== CONFIG ==================== #
 ASSISTANT_NAME = "ADRAXO"
@@ -176,15 +183,61 @@ def note_audio_failure(reason):
         reset_audio_pipeline(reason)
 
 
+_vosk_model = None
+_vosk_model_checked = False
+
+
+def offline_transcribe(audio):
+    """Use a local Vosk model when available; this does not require internet."""
+    global _vosk_model, _vosk_model_checked
+    if not HAS_VOSK:
+        return ""
+    if _vosk_model is None and not _vosk_model_checked:
+        _vosk_model_checked = True
+        candidates = [
+            os.environ.get("ADRAXO_VOSK_MODEL", ""),
+            os.path.join(SCRIPT_DIR, "models", "vosk-model-small-en-us-0.15"),
+            os.path.join(os.path.expanduser("~"), "ADRAXO_AI_Phase1", "models",
+                         "vosk-model-small-en-us-0.15"),
+        ]
+        model_path = next((p for p in candidates if p and os.path.isdir(p)), None)
+        if model_path:
+            try:
+                print(f"[Speech] Loading offline model: {model_path}")
+                _vosk_model = VoskModel(model_path)
+            except Exception as e:
+                print("[Speech] Vosk model load failed:", repr(e))
+        else:
+            print("[Speech] Offline Vosk model not found; Google recognition needs internet.")
+    if _vosk_model is None:
+        return ""
+    try:
+        raw = audio.get_raw_data(convert_rate=16000, convert_width=2)
+        decoder = KaldiRecognizer(_vosk_model, 16000)
+        decoder.AcceptWaveform(raw)
+        return json.loads(decoder.FinalResult()).get("text", "").strip()
+    except Exception as e:
+        print("[Speech] Offline recognition failed:", repr(e))
+        return ""
+
+
 def safe_listen(timeout=5, phrase_time=6, mode="command"):
-    """Open the microphone for one bounded listen cycle, then release it."""
+    """Listen once; prefer local Vosk, then fall back to Google's online recognizer."""
     try:
         with audio_lock:
             with sr.Microphone() as source:
                 print(f"Listening ({mode})...")
                 audio = recognizer.listen(source, timeout=max(1, int(timeout)),
                                           phrase_time_limit=max(1, int(phrase_time)))
-        text = recognizer.recognize_google(audio, language="en-IN").strip()
+        text = offline_transcribe(audio)
+        if not text:
+            try:
+                text = recognizer.recognize_google(audio, language="en-IN").strip()
+            except sr.RequestError as e:
+                print(f"[Speech] Online recognition unavailable: {e}")
+                text = ""
+            except sr.UnknownValueError:
+                text = ""
         if text:
             global audio_failure_count
             audio_failure_count = 0
@@ -646,7 +699,7 @@ def run_active_listening_loop():
 
 # ==================== COMMAND UNDERSTANDING ==================== #
 FILLER_PHRASES = ["can you", "could you", "would you", "will you", "can u", "please", "kindly",
-                  "zara", "jara", "ek baar", "yaar", "bhai", "mere liye", "for me", "hey", "okay", "ok", "vision"]
+                  "zara", "jara", "ek baar", "yaar", "bhai", "mere liye", "for me", "hey", "okay", "ok", "vision", "adraxo"]
 OPEN_WORDS = ["open", "launch", "start", "run", "kholo", "khol", "kholna", "kholiye", "kholdo",
               "khol do", "khol de", "chalu", "chalao", "chala do", "chalana"]
 APP_ALIASES = {
