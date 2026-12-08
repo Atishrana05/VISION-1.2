@@ -11,3 +11,4 @@ pyttsx3
 psutil
 pycaw
 pyautogui
+vosk
