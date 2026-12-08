@@ -312,7 +312,7 @@ def open_interface():
     if interface_running():
         return True
     if not os.path.exists(INTERFACE_PATH):
-        speak("Sir, I could not find the interface file")
+        speak("yaar, I could not find the interface file")
         return False
     try:
         interface_proc = subprocess.Popen([sys.executable, INTERFACE_PATH] + INTERFACE_ARGS, cwd=SCRIPT_DIR)
@@ -320,7 +320,7 @@ def open_interface():
         return True
     except Exception as e:
         print("Interface start error:", e)
-        speak("Sir, the interface failed to start")
+        speak("yaar, the interface failed to start")
         return False
 
 
@@ -442,7 +442,7 @@ def _assistant_system_prompt():
         "Talk naturally like a smart, supportive friend. Understand English, Hindi and Hinglish. "
         "Be warm, curious and proactive without being clingy. Give one useful suggestion when it genuinely helps. "
         "Keep voice replies concise; explain more when asked. Never claim an action happened unless a tool result confirms it. "
-        "Do not call the user Sir.\n"
+        "Do not call the user yaar.\n"
         f"User name: {name or 'not known'}\nSaved notes: {notes[-8:]}\n"
         f"Recent conversation:\n{history}"
     )
@@ -607,7 +607,7 @@ def take_photo():
         return None
 
 
-PERMISSION_HINT = "Sorry Sir, I could not do that. Please allow Accessibility and Automation permission for Terminal."
+PERMISSION_HINT = "Sorry yaar, I could not do that. Please allow Accessibility and Automation permission for Terminal."
 VOLUME_STEP = 10
 
 
@@ -725,7 +725,7 @@ def open_app(app_name):
         else:
             subprocess.run(["open", "-a", "Google Chrome"])
     else:
-        reply = "Sorry Sir, I do not know that app"
+        reply = "Sorry yaar, I do not know that app"
         speak(reply)
     return reply
 
@@ -1175,7 +1175,7 @@ def execute_intent(intent, args, original_command):
             memory = load_memory()
             memory["name"] = name
             save_memory(memory)
-            reply = f"Okay Sir, I will remember that your name is {name}"
+            reply = f"Okay yaar, I will remember that your name is {name}"
         else:
             reply = "Please tell me your name properly"
         speak(reply)
@@ -1191,7 +1191,7 @@ def execute_intent(intent, args, original_command):
             memory = load_memory()
             memory["notes"].append(note)
             save_memory(memory)
-            reply = "Okay Sir, I saved that in memory"
+            reply = "Okay yaar, I saved that in memory"
         else:
             reply = "Please say something to remember"
         speak(reply)
@@ -1250,7 +1250,7 @@ def execute_intent(intent, args, original_command):
         reply = get_battery_status()
 
     elif intent == "sleep":
-        reply = "Understood Sir. Going to sleep. Say Hey ADRAXO to wake me up."
+        reply = "Understood yaar. Going to sleep. Say Hey ADRAXO to wake me up."
         speak(reply)
         exit_active_mode()
 
@@ -1278,6 +1278,7 @@ def process_command(command):
                 print(f"Ignored short/noisy input: {cmd}")
                 return
             print("[Task planner] Understanding request...")
+            speak("Ek second, let me figure that out.")
             reply = handle_smart_request(original)
         else:
             print(f"[Intent] {intent} {args}")
@@ -1289,8 +1290,8 @@ def process_command(command):
         raise
     except Exception as e:
         print("Command error:", e)
-        speak("Error Sir")
-        save_conversation(original, "Error Sir")
+        speak("Error yaar")
+        save_conversation(original, "Error yaar")
 
 
 # ==================== DOUBLE CLAP DETECTION ==================== #
