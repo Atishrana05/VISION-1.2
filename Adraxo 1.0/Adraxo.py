@@ -518,15 +518,41 @@ def _to_int(value, default=None):
 def control_volume(mode, value=None):
     mode = str(mode or "").lower()
     step = _to_int(value)
+    if sys.platform == "win32":
+        try:
+            from ctypes import POINTER, cast
+            from comtypes import CLSCTX_ALL
+            from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+            device = AudioUtilities.GetSpeakers()
+            interface = device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+            volume = cast(interface, POINTER(IAudioEndpointVolume))
+            current = int(volume.GetMasterVolumeLevelScalar() * 100)
+            if mode == "mute":
+                volume.SetMute(1, None)
+                return "Muted"
+            if mode == "unmute":
+                volume.SetMute(0, None)
+                return "Unmuted"
+            if mode == "set":
+                target = step if step is not None else current
+            elif mode == "up":
+                target = current + (step if step is not None else VOLUME_STEP)
+            elif mode == "down":
+                target = current - (step if step is not None else VOLUME_STEP)
+            else:
+                return "Volume direction not clear"
+            target = max(0, min(100, target))
+            volume.SetMasterVolumeLevelScalar(target / 100.0, None)
+            return f"Volume set to {target} percent"
+        except Exception as e:
+            print("Windows volume control error:", e)
+            return "Windows volume control is unavailable"
     if mode == "mute":
-        speak("Muting")
         run_osascript("set volume with output muted")
         return "Muted"
     if mode == "unmute":
         run_osascript("set volume without output muted")
-        speak("Unmuted")
         return "Unmuted"
-
     current = _to_int(run_osascript("output volume of (get volume settings)"), 50)
     if mode == "set":
         target = step if step is not None else current
@@ -535,35 +561,28 @@ def control_volume(mode, value=None):
     elif mode == "down":
         target = current - (step if step is not None else VOLUME_STEP)
     else:
-        speak("Should I increase or decrease the volume?")
         return "Volume direction not clear"
-
     target = max(0, min(100, target))
     if run_osascript(f"set volume output volume {target}") is None:
-        speak(PERMISSION_HINT)
         return "Volume change failed"
-    if target > 0:
-        run_osascript("set volume without output muted")
-    reply = f"Volume set to {target} percent"
-    speak(reply)
-    return reply
+    return f"Volume set to {target} percent"
 
 
 def get_battery_status():
     try:
-        if psutil is not None and psutil.sensors_battery() is not None:
+        if psutil is not None:
             battery = psutil.sensors_battery()
-            status = "charging" if battery.power_plugged else "not charging"
-            reply = f"Battery is at {int(battery.percent)} percent and {status}"
-            speak(reply)
-            return reply
-        out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
-        m = re.search(r"(\d+)%", out)
-        if not m:
-            reply = "I could not read the battery level"
+            if battery is not None:
+                status = "charging" if battery.power_plugged else "not charging"
+                reply = f"Battery is at {int(battery.percent)} percent and {status}"
+                speak(reply)
+                return reply
+        if sys.platform == "darwin":
+            out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
+            m = re.search(r"(\d+)%", out)
+            reply = f"Battery is at {m.group(1)} percent" if m else "I could not read the battery level"
         else:
-            charging = re.search(r"\bcharging\b|\bfinishing charge\b", out) and "discharging" not in out
-            reply = f"Battery is at {m.group(1)} percent and {'charging' if charging else 'not charging'}"
+            reply = "Battery status is unavailable"
     except Exception as e:
         print("Battery error:", e)
         reply = "I could not read the battery level"
