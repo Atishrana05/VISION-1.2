@@ -701,6 +701,17 @@ class Hands:
             if HAS_PYAUTOGUI and pinch and time.time() - getattr(self, "last_click", 0) > 0.8:
                 pyautogui.click()
                 self.last_click = time.time()
+            if HAS_PYAUTOGUI and index_up and middle_up:
+                two_y = (lm[8].y + lm[12].y) / 2
+                old_y = getattr(self, "two_finger_y", None)
+                if old_y is not None and time.time() - getattr(self, "last_scroll", 0) > 0.12:
+                    delta = two_y - old_y
+                    if abs(delta) > 0.025:
+                        pyautogui.scroll(-3 if delta < 0 else 3)
+                        self.last_scroll = time.time()
+                self.two_finger_y = two_y
+            else:
+                self.two_finger_y = None
             for a, b in HAND_CONNECTIONS:
                 cv2.line(frame, (int(lm[a].x * fw), int(lm[a].y * fh)),
                          (int(lm[b].x * fw), int(lm[b].y * fh)), (255, 255, 255), 2)
