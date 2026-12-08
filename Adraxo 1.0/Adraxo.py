@@ -464,7 +464,7 @@ def plan_desktop_task(prompt):
     """Ask the local model for a constrained action plan. Only allowlisted actions execute."""
     system = _assistant_system_prompt() + """
 You are also ADRAXO's desktop task planner. Convert the user's request into JSON ONLY:
-{"reply":"short friendly sentence","actions":[{"type":"...","value":"..."}]}
+{"reply":"short friendly sentence","suggestion":"optional useful suggestion or empty string","actions":[{"type":"...","value":"..."}]}
 Allowed action types:
 - open_app: value must be one of chrome, edge, notepad, calculator, explorer, settings, vscode, paint, task_manager
 - open_url: value must be a complete http or https URL
@@ -479,9 +479,15 @@ Allowed action types:
 - type_text: value is the exact text to type in the currently focused window
 - hotkey: value is one of ctrl+l, ctrl+t, ctrl+c, ctrl+v, ctrl+a, ctrl+z, ctrl+s, ctrl+f, win+e, esc, tab
 - remember: value is a short note to save
-Use up to 4 actions, in order. For ordinary conversation/questions, return actions as [] and write a natural reply.
-Do not invent file contents, URLs, app names, or task completion. Never plan deleting, overwriting, sending messages, purchases, payments, shutdown, registry edits, shell commands, arbitrary code, or security changes. If the user requests an unsupported or risky action, return actions [] and explain that you need to handle it safely or need more details.
+- open_special_folder: value must be desktop, downloads, documents, pictures, or music
+- find_file: value is the exact or partial file/folder name to search in Desktop, Documents, and Downloads
+- open_file: value is a file name/path that ADRAXO must verify exists inside Desktop, Documents, Downloads, or Pictures before opening
+- create_text_file: value is an object {"name":"filename.txt","content":"exact content"}; create on Desktop and never overwrite
+Use up to 6 small actions in order. Prefer doing the task over merely explaining it. For normal conversation, questions, brainstorming, and advice, return actions [] and reply naturally like a friendly, thoughtful companion. Add one concise practical suggestion when it genuinely helps; put it in the optional "suggestion" field.
+Understand natural Hinglish, Hindi and English. Infer common computer tasks from context, but ask one short clarification when a required detail is missing. Never claim an action succeeded before execution confirms it.
+Never plan deleting, overwriting, sending messages, purchases, payments, shutdown, registry edits, shell commands, arbitrary code, security changes, or actions involving passwords/credentials. Do not run terminal commands. If the user asks for a risky/unsupported action, explain the limitation and offer a safe alternative.
 For typing text, include type_text only when the user explicitly asks to type/paste/write it into the active app. ADRAXO will ask for confirmation before typing.
+For file search/open, use find_file/open_file; never invent a path. For creating a text file, include exact user-requested content; if content is missing, ask a follow-up.
 If a request is ambiguous, ask one short follow-up in reply and return actions [].
 """
     try:
@@ -967,6 +973,38 @@ def _confirm_voice(prompt):
     return answer in {"confirm", "yes confirm", "haan confirm", "ha confirm", "yes", "haan"}
 
 
+def _user_search_roots():
+    home = os.path.expanduser("~")
+    roots = [os.path.join(home, name) for name in ("Desktop", "Documents", "Downloads", "Pictures")]
+    return [p for p in roots if os.path.isdir(p)]
+
+
+def _find_user_file(query):
+    query = os.path.basename(str(query or "").strip()).lower()
+    if not query:
+        return None
+    for root in _user_search_roots():
+        for current, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d.lower() not in {
+                ".git", ".venv", "node_modules", "__pycache__", "appdata"
+            }]
+            for name in dirs + files:
+                if query == name.lower() or query in name.lower():
+                    return os.path.join(current, name)
+    return None
+
+
+def _safe_user_file_path(value):
+    candidate = os.path.abspath(os.path.expanduser(str(value or "").strip().strip('"')))
+    for root in _user_search_roots():
+        try:
+            if os.path.commonpath([candidate, os.path.abspath(root)]) == os.path.abspath(root):
+                return candidate if os.path.isfile(candidate) else None
+        except ValueError:
+            continue
+    return None
+
+
 def execute_planned_action(action):
     kind = str(action.get("type", "")).lower().strip()
     value = str(action.get("value", "") or "").strip()
@@ -985,6 +1023,48 @@ def execute_planned_action(action):
             return True, f"Opened {value.replace('_', ' ')}."
         except Exception as e:
             return False, f"I couldn't open {value}: {e}"
+
+    if kind == "open_special_folder":
+        folders = {
+            "desktop": "Desktop", "downloads": "Downloads", "documents": "Documents",
+            "pictures": "Pictures", "music": "Music",
+        }
+        folder = folders.get(value.lower())
+        if not folder:
+            return False, "I don't recognize that standard folder."
+        path = os.path.join(os.path.expanduser("~"), folder)
+        if not os.path.isdir(path):
+            return False, f"I couldn't find your {folder} folder."
+        return open_path(path), f"Opened your {folder} folder."
+
+    if kind == "find_file":
+        found = _find_user_file(value)
+        if not found:
+            return False, f"I couldn't find a file or folder matching {value} in Desktop, Documents, or Downloads."
+        return open_path(os.path.dirname(found) if os.path.isfile(found) else found), f"Found {os.path.basename(found)} and opened its location."
+
+    if kind == "open_file":
+        found = _safe_user_file_path(value) or _find_user_file(value)
+        if not found:
+            return False, f"I couldn't find {value} in your personal folders."
+        return open_path(found), f"Opened {os.path.basename(found)}."
+
+    if kind == "create_text_file":
+        details = raw_value if isinstance(raw_value, dict) else {}
+        name = os.path.basename(str(details.get("name", "")).strip())
+        content = str(details.get("content", ""))
+        if not name or name in {".", ".."} or len(name) > 120:
+            return False, "That filename isn't valid."
+        if not os.path.splitext(name)[1]:
+            name += ".txt"
+        if any(ch in name for ch in '<>:"/\\|?*'):
+            return False, "That filename contains unsupported characters."
+        path = os.path.join(os.path.expanduser("~/Desktop"), name)
+        if os.path.exists(path):
+            return False, f"{name} already exists on your Desktop; I didn't overwrite it."
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        return True, f"Created {name} on your Desktop."
 
     if kind == "open_url":
         parsed = urllib.parse.urlparse(value)
@@ -1091,9 +1171,12 @@ def handle_smart_request(command):
             break
     summary = " ".join(results)
     friendly = plan.get("reply", "")
+    suggestion = plan.get("suggestion", "")
     final_reply = (friendly + " " + summary).strip() if friendly else summary
     if not all_ok:
         final_reply += " Want to try a different way?"
+    if suggestion and all_ok:
+        final_reply += " One idea: " + suggestion
     speak(final_reply)
     return final_reply
 
