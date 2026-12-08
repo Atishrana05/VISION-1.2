@@ -60,8 +60,8 @@ EDGE_VOICE = "en-IN-PrabhatNeural"  # others: en-US-GuyNeural, en-GB-RyanNeural,
 EDGE_RATE = "-12%"
 EDGE_PITCH = "-18Hz"
 EDGE_VOLUME = "+50%"
-PLAY_VOLUME = 2.5                     # afplay volume: 1.0 normal, 2.5 loud
-ULTRON_EFFECT = True                  # needs `brew install sox`; adds a doubled/metallic effect
+PLAY_VOLUME = 1.0                     # playback volume
+ULTRON_EFFECT = False                 # optional macOS effect disabled by default
 ULTRON_FX = ["compand", "0.02,0.2", "6:-70,-60,-20", "-5", "-90", "0.1",
              "pitch", "-80",
              "chorus", "0.7", "0.9", "55", "0.4", "0.25", "2", "-t",
@@ -71,7 +71,7 @@ ULTRON_FX = ["compand", "0.02,0.2", "6:-70,-60,-20", "-5", "-90", "0.1",
              "reverb", "20", "50", "60",
              "norm", "-0.5"]
 SOX_PATH = shutil.which("sox")
-VOICE_CANDIDATES = ["Ralph", "Daniel", "Alex", "Fred"]   # fallback macOS voices
+VOICE_CANDIDATES = []
 VOICE_RATE = 150
 
 # ---- Double clap ----
@@ -91,7 +91,7 @@ COMMAND_LISTEN_TIMEOUT = 4
 COMMAND_PHRASE_TIME = 8
 MAX_AUDIO_FAILURES = 3
 CALIBRATION_INTERVAL = 120
-WAKE_PHRASES = ["hey adraxo", "hey adraxo", "a draxo", "hey adraxo", "hey adraxo"]
+WAKE_PHRASES = ["hey adraxo", "hey adrax", "a draxo", "adraxo"]
 
 # ==================== STATE ==================== #
 conversation_mode = False
@@ -104,6 +104,8 @@ interface_proc = None
 
 
 def pick_voice():
+    if sys.platform != "darwin":
+        return None
     try:
         out = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=5).stdout
         for name in VOICE_CANDIDATES:
@@ -376,15 +378,40 @@ def ask_local_ai(prompt):
 
 
 # ==================== BASIC ACTIONS ==================== #
+def open_path(path):
+    try:
+        if sys.platform == "win32":
+            os.startfile(path)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
+        return True
+    except Exception as e:
+        print("Open path error:", e)
+        return False
+
+
 def open_folder_anywhere(name):
     try:
-        result = subprocess.run(["mdfind", name], capture_output=True, text=True)
-        folders = [f for f in result.stdout.strip().split("\n") if os.path.isdir(f)]
-        if folders:
+        roots = [os.path.join(os.path.expanduser("~"), x) for x in ("Desktop", "Documents", "Downloads")]
+        found = None
+        for root in roots:
+            if not os.path.isdir(root):
+                continue
+            for current, dirs, _ in os.walk(root):
+                dirs[:] = [d for d in dirs if d not in {"AppData", "node_modules", ".git", ".venv"}]
+                match = next((d for d in dirs if d.lower() == name.lower()), None)
+                if match:
+                    found = os.path.join(current, match)
+                    break
+            if found:
+                break
+        if found:
             speak("Opening folder")
-            subprocess.run(["open", folders[0]])
+            open_path(found)
         else:
-            speak("Folder not found Sir")
+            speak("Folder not found")
     except Exception as e:
         print("Folder search error:", e)
         speak("Error while opening folder")
@@ -415,8 +442,12 @@ def play_song(song):
 def take_screenshot():
     os.makedirs("screenshots", exist_ok=True)
     path = f"screenshots/screenshot_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.png"
-    subprocess.run(["screencapture", "-x", path])       # built into macOS
-    subprocess.run(["open", path])
+    if sys.platform == "darwin":
+        subprocess.run(["screencapture", "-x", path], check=True)
+    else:
+        import pyautogui
+        pyautogui.screenshot().save(path)
+    open_path(os.path.abspath(path))
     return path
 
 
@@ -436,7 +467,7 @@ def take_photo():
         os.makedirs("photos", exist_ok=True)
         path = f"photos/photo_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.jpg"
         cv2.imwrite(path, frame)
-        subprocess.run(["open", path])
+        open_path(os.path.abspath(path))
         speak("Photo captured successfully")
         return path
     except Exception as e:
@@ -504,6 +535,12 @@ def control_volume(mode, value=None):
 
 def get_battery_status():
     try:
+        if psutil is not None and psutil.sensors_battery() is not None:
+            battery = psutil.sensors_battery()
+            status = "charging" if battery.power_plugged else "not charging"
+            reply = f"Battery is at {int(battery.percent)} percent and {status}"
+            speak(reply)
+            return reply
         out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
         m = re.search(r"(\d+)%", out)
         if not m:
@@ -523,14 +560,20 @@ def open_app(app_name):
         reply = "Opening YouTube"
         speak(reply)
         webbrowser.open("https://youtube.com")
-    elif app_name == "safari":
+    elif app_name == "safari" and sys.platform == "darwin":
         reply = "Opening Safari"
         speak(reply)
         subprocess.run(["open", "-a", "Safari"])
     elif app_name == "chrome":
         reply = "Opening Chrome"
         speak(reply)
-        subprocess.run(["open", "-a", "Google Chrome"])
+        if sys.platform == "win32":
+            try:
+                subprocess.Popen(["cmd", "/c", "start", "", "chrome"])
+            except Exception:
+                webbrowser.open("https://www.google.com")
+        else:
+            subprocess.run(["open", "-a", "Google Chrome"])
     else:
         reply = "Sorry Sir, I do not know that app"
         speak(reply)
@@ -1028,7 +1071,7 @@ def detect_double_clap():
 # ==================== MAIN ==================== #
 def is_wake_phrase(text):
     t = re.sub(r"\s+", " ", re.sub(r"[^a-z ]", " ", text.lower())).strip()
-    return any(p in t for p in WAKE_PHRASES) or t in ("vision", "hey adraxo")
+    return any(p in t for p in WAKE_PHRASES) or t in ("adraxo", "hey adraxo")
 
 
 def start_adraxo():
@@ -1044,7 +1087,7 @@ def start_adraxo():
 
 def main():
     try:
-        start_vision()
+        start_adraxo()
     except (SystemExit, KeyboardInterrupt):
         pass
     finally:
