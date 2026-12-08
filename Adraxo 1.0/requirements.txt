@@ -12,3 +12,4 @@ psutil
 pycaw
 pyautogui
 vosk
+pyperclip
