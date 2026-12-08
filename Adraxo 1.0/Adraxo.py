@@ -428,24 +428,84 @@ def time_greeting():
 
 
 # ==================== AI CHAT (Ollama) ==================== #
+def _assistant_system_prompt():
+    memory = load_memory()
+    name = memory.get("name", "").strip()
+    notes = memory.get("notes", [])
+    recent = memory.get("last_conversation", [])[-6:]
+    history = "\n".join(
+        f"User: {item.get('user', '')}\nADRAXO: {item.get('assistant', '')}"
+        for item in recent
+    )
+    return (
+        f"You are ADRAXO, a friendly, capable desktop companion created by {CREATOR_NAME}. "
+        "Talk naturally like a smart, supportive friend. Understand English, Hindi and Hinglish. "
+        "Be warm, curious and proactive without being clingy. Give one useful suggestion when it genuinely helps. "
+        "Keep voice replies concise; explain more when asked. Never claim an action happened unless a tool result confirms it. "
+        "Do not call the user Sir.\n"
+        f"User name: {name or 'not known'}\nSaved notes: {notes[-8:]}\n"
+        f"Recent conversation:\n{history}"
+    )
+
+
 def ask_local_ai(prompt):
     try:
-        memory = load_memory()
-        name = memory.get("name", "").strip()
-        notes = memory.get("notes", [])
-        system = (f"You are {ASSISTANT_NAME}, a powerful and intelligent AI assistant created by {CREATOR_NAME}. "
-                  "You speak in a calm, deep, confident tone like a futuristic AI. Address the user as Sir.\n"
-                  f"User name: {name or 'Unknown'}\n"
-                  f"Important notes: {notes[-5:] if notes else []}\n"
-                  "Reply naturally and briefly unless detail is needed.")
         response = ollama.chat(model=OLLAMA_MODEL, messages=[
-            {"role": "system", "content": system},
+            {"role": "system", "content": _assistant_system_prompt()},
             {"role": "user", "content": prompt},
         ])
-        return response["message"]["content"]
+        return response["message"]["content"].strip()
     except Exception as e:
-        print("Ollama error:", e)
-        return "Sorry Sir, AI is not responding."
+        print("Ollama error:", repr(e))
+        return "Yaar, mera local AI abhi respond nahi kar raha. Ollama check karte hain."
+
+
+def plan_desktop_task(prompt):
+    """Ask the local model for a constrained action plan. Only allowlisted actions execute."""
+    system = _assistant_system_prompt() + """
+You are also ADRAXO's desktop task planner. Convert the user's request into JSON ONLY:
+{"reply":"short friendly sentence","actions":[{"type":"...","value":"..."}]}
+Allowed action types:
+- open_app: value must be one of chrome, edge, notepad, calculator, explorer, settings, vscode, paint, task_manager
+- open_url: value must be a complete http or https URL
+- search_web: value is the search query
+- create_folder: value is a simple folder name (no path)
+- screenshot: value is empty
+- volume_set: value is an integer from 0 to 100
+- volume_up: value is an integer step from 1 to 50
+- volume_down: value is an integer step from 1 to 50
+- battery: value is empty
+- system_info: value is empty
+- type_text: value is the exact text to type in the currently focused window
+- hotkey: value is one of ctrl+l, ctrl+t, ctrl+w, ctrl+c, ctrl+v, ctrl+a, ctrl+z, ctrl+s, ctrl+f, win+e, enter, esc, tab
+- remember: value is a short note to save
+Use up to 4 actions, in order. For ordinary conversation/questions, return actions as [] and write a natural reply.
+Do not invent file contents, URLs, app names, or task completion. Never plan deleting, overwriting, sending messages, purchases, payments, shutdown, registry edits, shell commands, arbitrary code, or security changes. If the user requests an unsupported or risky action, return actions [] and explain that you need to handle it safely or need more details.
+For typing text, include type_text only when the user explicitly asks to type/paste/write it into the active app. ADRAXO will ask for confirmation before typing.
+If a request is ambiguous, ask one short follow-up in reply and return actions [].
+"""
+    try:
+        response = ollama.chat(
+            model=OLLAMA_MODEL,
+            format="json",
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+        )
+        data = json.loads(response["message"]["content"])
+        if not isinstance(data, dict):
+            raise ValueError("Planner returned a non-object")
+        actions = data.get("actions", [])
+        if not isinstance(actions, list):
+            actions = []
+        return {
+            "reply": str(data.get("reply", "")).strip(),
+            "actions": [a for a in actions[:4] if isinstance(a, dict)],
+        }
+    except Exception as e:
+        print("[Planner] Local task planning failed:", repr(e))
+        return {"reply": "", "actions": []}
 
 
 # ==================== BASIC ACTIONS ==================== #
@@ -880,6 +940,162 @@ def detect_intent(cmd, raw):
     return None, {}
 
 
+# ==================== SAFE DESKTOP TASK EXECUTION ==================== #
+WINDOWS_APPS = {
+    "chrome": "chrome", "edge": "msedge", "notepad": "notepad",
+    "calculator": "calc", "explorer": "explorer", "settings": "ms-settings:",
+    "vscode": "code", "paint": "mspaint", "task_manager": "taskmgr",
+}
+SAFE_HOTKEYS = {
+    "ctrl+l": ("ctrl", "l"), "ctrl+t": ("ctrl", "t"), "ctrl+w": ("ctrl", "w"),
+    "ctrl+c": ("ctrl", "c"), "ctrl+v": ("ctrl", "v"), "ctrl+a": ("ctrl", "a"),
+    "ctrl+z": ("ctrl", "z"), "ctrl+s": ("ctrl", "s"), "ctrl+f": ("ctrl", "f"),
+    "win+e": ("win", "e"), "enter": ("enter",), "esc": ("esc",), "tab": ("tab",),
+}
+
+
+def _pyautogui():
+    import pyautogui
+    pyautogui.FAILSAFE = True
+    pyautogui.PAUSE = 0.15
+    return pyautogui
+
+
+def _confirm_voice(prompt):
+    speak(prompt + " Say confirm to continue, or cancel.")
+    answer = listen_for_command(timeout=6, phrase_time=4).lower().strip()
+    return answer in {"confirm", "yes confirm", "haan confirm", "ha confirm", "yes", "haan"}
+
+
+def execute_planned_action(action):
+    kind = str(action.get("type", "")).lower().strip()
+    value = str(action.get("value", "") or "").strip()
+
+    if kind == "open_app":
+        app = WINDOWS_APPS.get(value.lower())
+        if not app:
+            return False, "That app is not in my approved app list."
+        try:
+            if app.endswith(":"):
+                os.startfile(app)
+            elif sys.platform == "win32":
+                subprocess.Popen(["cmd.exe", "/c", "start", "", app], shell=False)
+            else:
+                subprocess.Popen([app])
+            return True, f"Opened {value.replace('_', ' ')}."
+        except Exception as e:
+            return False, f"I couldn't open {value}: {e}"
+
+    if kind == "open_url":
+        parsed = urllib.parse.urlparse(value)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return False, "That doesn't look like a valid web address."
+        webbrowser.open(value)
+        return True, "Opened the website."
+
+    if kind == "search_web":
+        if not value:
+            return False, "Tell me what you want to search."
+        webbrowser.open("https://www.google.com/search?q=" + urllib.parse.quote(value))
+        return True, f"Searching the web for {value}."
+
+    if kind == "create_folder":
+        name = re.sub(r'[<>:"/\\|?*]', "", value).strip(" .")
+        if not name or name in {".", ".."} or len(name) > 70:
+            return False, "That folder name isn't valid."
+        path = os.path.join(os.path.expanduser("~/Desktop"), name)
+        if os.path.exists(path):
+            return False, f"A folder named {name} already exists on your Desktop; I didn't overwrite anything."
+        os.makedirs(path)
+        return True, f"Created {name} on your Desktop."
+
+    if kind == "screenshot":
+        path = take_screenshot()
+        return bool(path), f"Screenshot saved at {path}." if path else "Screenshot failed."
+
+    if kind in ("volume_set", "volume_up", "volume_down"):
+        number = _to_int(value, 10)
+        if kind == "volume_set":
+            result = control_volume("set", max(0, min(100, number)))
+        elif kind == "volume_up":
+            result = control_volume("up", max(1, min(50, number)))
+        else:
+            result = control_volume("down", max(1, min(50, number)))
+        return "failed" not in result.lower() and "unavailable" not in result.lower(), result
+
+    if kind == "battery":
+        battery = psutil.sensors_battery() if psutil is not None else None
+        if battery is None:
+            return False, "I couldn't read the battery status."
+        state = "charging" if battery.power_plugged else "not charging"
+        return True, f"Battery is {int(battery.percent)} percent and {state}."
+
+    if kind == "system_info":
+        if psutil is None:
+            return False, "System information module is unavailable."
+        cpu = psutil.cpu_percent(interval=0.4)
+        ram = psutil.virtual_memory()
+        disk = psutil.disk_usage(os.path.expanduser("~"))
+        return True, f"CPU {cpu:.0f} percent, RAM {ram.percent:.0f} percent, storage used {disk.percent:.0f} percent."
+
+    if kind == "remember":
+        if not value:
+            return False, "I didn't catch what to remember."
+        memory = load_memory()
+        memory.setdefault("notes", []).append(value[:500])
+        memory["notes"] = memory["notes"][-50:]
+        save_memory(memory)
+        return True, "Got it. I've saved that note."
+
+    if kind == "hotkey":
+        keys = SAFE_HOTKEYS.get(value.lower())
+        if not keys:
+            return False, "That keyboard shortcut isn't on my safe shortcut list."
+        try:
+            _pyautogui().hotkey(*keys) if len(keys) > 1 else _pyautogui().press(keys[0])
+            return True, f"Pressed {value}."
+        except Exception as e:
+            return False, f"Keyboard control failed: {e}"
+
+    if kind == "type_text":
+        if not value:
+            return False, "I didn't receive any text to type."
+        if not _confirm_voice(f"I am about to type this into the currently active window: {value[:180]}."):
+            return False, "Typing cancelled."
+        try:
+            _pyautogui().write(value, interval=0.015)
+            return True, "Typed the text into the active window."
+        except Exception as e:
+            return False, f"Typing failed: {e}"
+
+    return False, f"I don't have permission to perform the action '{kind}'."
+
+
+def handle_smart_request(command):
+    plan = plan_desktop_task(command)
+    actions = plan.get("actions", [])
+    if not actions:
+        reply = plan.get("reply") or ask_local_ai(command)
+        speak(reply)
+        return reply
+
+    results = []
+    all_ok = True
+    for action in actions:
+        ok, result = execute_planned_action(action)
+        results.append(result)
+        all_ok = all_ok and ok
+        if not ok:
+            break
+    summary = " ".join(results)
+    friendly = plan.get("reply", "")
+    final_reply = (friendly + " " + summary).strip() if friendly else summary
+    if not all_ok:
+        final_reply += " Want to try a different way?"
+    speak(final_reply)
+    return final_reply
+
+
 # ==================== INTENT EXECUTION ==================== #
 def ask_followup(question, timeout=8, phrase_time=8):
     speak(question)
@@ -1049,15 +1265,10 @@ def process_command(command):
             if len(cmd.split()) < 2:
                 print(f"Ignored short/noisy input: {cmd}")
                 return
-            intent, args = "chat", {}
-
-        print(f"[Intent] {intent} {args}")
-
-        if intent == "chat":
-            speak("Thinking Sir")
-            reply = ask_local_ai(original)
-            speak(reply)
+            print("[Task planner] Understanding request...")
+            reply = handle_smart_request(original)
         else:
+            print(f"[Intent] {intent} {args}")
             reply = execute_intent(intent, args, original)
 
         save_conversation(original, reply)
