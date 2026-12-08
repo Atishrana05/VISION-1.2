@@ -15,12 +15,6 @@ import webbrowser
 from datetime import datetime
 
 try:
-    from gesture_control import start_gesture_control
-except Exception as _gesture_import_error:
-    start_gesture_control = None
-    print("[Gestures] Gesture module unavailable:", _gesture_import_error)
-
-try:
     import pygame
     HAS_PYGAME = True
 except Exception:
@@ -1120,8 +1114,6 @@ def start_adraxo():
     calibrate_microphone_once(force=True)
     print("ADRAXO is ready. Speak a command now.")
     open_interface()
-    if start_gesture_control is not None and os.environ.get("ADRAXO_GESTURES", "1") != "0":
-        start_gesture_control()
     time.sleep(0.8)
     speak(f"{time_greeting()}. ADRAXO online. I am listening. What can I do for you?")
     enter_active_mode()
