@@ -1063,10 +1063,12 @@ def execute_planned_action(action):
         if not _confirm_voice(f"I am about to type this into the currently active window: {value[:180]}."):
             return False, "Typing cancelled."
         try:
-            _pyautogui().write(value, interval=0.015)
-            return True, "Typed the text into the active window."
+            import pyperclip
+            pyperclip.copy(value)
+            _pyautogui().hotkey("ctrl", "v")
+            return True, "Pasted the text into the active window."
         except Exception as e:
-            return False, f"Typing failed: {e}"
+            return False, f"Typing failed. Check that pyperclip is installed and the active app accepts paste: {e}"
 
     return False, f"I don't have permission to perform the action '{kind}'."
 
