@@ -61,3 +61,20 @@ Memory, screenshots and photos are stored on this computer.
 ## License
 
 MIT – see LICENSE.
+
+## Automatic startup and hand gestures
+
+1. Install dependencies in the project environment as shown above.
+2. In PowerShell, run: `powershell -ExecutionPolicy Bypass -File .\\install_autostart.ps1`
+3. ADRAXO will launch when you sign in to Windows. This is a one-time setup; it does not run before Windows login.
+4. Gesture control starts automatically when a webcam is available. Keep the camera unobstructed and allow camera access for desktop apps.
+
+Default gestures:
+- Point with the index finger (ring finger folded) to move the pointer.
+- Pinch thumb and index finger to click.
+- Raise index and middle fingers to scroll.
+
+To disable gesture control for a session, set `$env:ADRAXO_GESTURES="0"` before launching ADRAXO.
+To remove auto-start, run: `powershell -ExecutionPolicy Bypass -File .\\uninstall_autostart.ps1`.
+
+Gesture control is optional. If no webcam or compatible MediaPipe installation is available, ADRAXO continues in voice mode. Review actions on screen before allowing clicks; do not use gestures for sensitive transactions.
