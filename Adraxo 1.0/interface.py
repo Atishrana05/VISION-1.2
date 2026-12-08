@@ -310,8 +310,8 @@ def draw_hud(layer, glow, center, rad, t, zoom):
 
 
 def draw_title(layer, glow, t):
-    """'VISION' title at the top centre: neon text with glow."""
-    text = "V I S I O N"
+    """ADRAXO title at the top centre: neon text with glow."""
+    text = "A D R A X O"
     fs = 1.05 * K
     th = max(1, int(2 * K))
     (tw, tht), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, fs, th)
@@ -691,27 +691,34 @@ class Hands:
             index_up = lm[8].y < lm[6].y
             middle_up = lm[12].y < lm[10].y
             ring_down = lm[16].y > lm[14].y
-            if HAS_PYAUTOGUI and index_up and ring_down and not middle_up:
-                sw, sh = pyautogui.size()
-                tx = max(0, min(sw - 1, int(lm[8].x * sw)))
-                ty = max(0, min(sh - 1, int(lm[8].y * sh)))
-                self.mouse_x = tx if not hasattr(self, "mouse_x") else int(0.7 * self.mouse_x + 0.3 * tx)
-                self.mouse_y = ty if not hasattr(self, "mouse_y") else int(0.7 * self.mouse_y + 0.3 * ty)
-                pyautogui.moveTo(self.mouse_x, self.mouse_y, duration=0)
-            if HAS_PYAUTOGUI and pinch and time.time() - getattr(self, "last_click", 0) > 0.8:
-                pyautogui.click()
-                self.last_click = time.time()
-            if HAS_PYAUTOGUI and index_up and middle_up:
-                two_y = (lm[8].y + lm[12].y) / 2
-                old_y = getattr(self, "two_finger_y", None)
-                if old_y is not None and time.time() - getattr(self, "last_scroll", 0) > 0.12:
-                    delta = two_y - old_y
-                    if abs(delta) > 0.025:
-                        pyautogui.scroll(-3 if delta < 0 else 3)
-                        self.last_scroll = time.time()
-                self.two_finger_y = two_y
-            else:
-                self.two_finger_y = None
+            try:
+                if HAS_PYAUTOGUI and index_up and ring_down and not middle_up:
+                    sw, sh = pyautogui.size()
+                    # Keep the pointer away from screen corners (PyAutoGUI fail-safe zones).
+                    tx = int((0.08 + 0.84 * lm[8].x) * (sw - 1))
+                    ty = int((0.08 + 0.84 * lm[8].y) * (sh - 1))
+                    self.mouse_x = tx if not hasattr(self, "mouse_x") else int(0.72 * self.mouse_x + 0.28 * tx)
+                    self.mouse_y = ty if not hasattr(self, "mouse_y") else int(0.72 * self.mouse_y + 0.28 * ty)
+                    pyautogui.moveTo(self.mouse_x, self.mouse_y, duration=0)
+                # Click only on the transition into a pinch, not repeatedly while held.
+                pinch_started = pinch and not getattr(self, "pinch_was_active", False)
+                if HAS_PYAUTOGUI and pinch_started:
+                    pyautogui.click()
+                self.pinch_was_active = pinch
+                if HAS_PYAUTOGUI and index_up and middle_up:
+                    two_y = (lm[8].y + lm[12].y) / 2
+                    old_y = getattr(self, "two_finger_y", None)
+                    if old_y is not None and time.time() - getattr(self, "last_scroll", 0) > 0.12:
+                        delta = two_y - old_y
+                        if abs(delta) > 0.018:
+                            pyautogui.scroll(3 if delta < 0 else -3)
+                            self.last_scroll = time.time()
+                    self.two_finger_y = two_y
+                else:
+                    self.two_finger_y = None
+            except Exception as gesture_error:
+                self.status = "GESTURE INPUT ERROR"
+                print("[Gesture] Desktop control error:", repr(gesture_error))
             for a, b in HAND_CONNECTIONS:
                 cv2.line(frame, (int(lm[a].x * fw), int(lm[a].y * fh)),
                          (int(lm[b].x * fw), int(lm[b].y * fh)), (255, 255, 255), 2)
@@ -884,6 +891,21 @@ def main():
 
         img = render(S["yaw"], S["pitch"], S["zoom"], now - t0)
         draw_scanline(img, now - t0)
+
+        # Visible diagnostics: camera preview and gesture status make failures obvious.
+        status_text = tracker.status[:42]
+        cv2.putText(img, "SYSTEM: " + status_text, (24, H - 28),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55 * K, col(C_WHITE, 0.95),
+                    max(1, int(K)), cv2.LINE_AA)
+        if cam is not None:
+            preview = cv2.resize(cam, (240, 180), interpolation=cv2.INTER_AREA)
+            ph, pw = preview.shape[:2]
+            x0, y0 = W - pw - 24, 64
+            if x0 >= 0 and y0 + ph < H:
+                img[y0:y0 + ph, x0:x0 + pw] = preview
+                cv2.rectangle(img, (x0 - 1, y0 - 1), (x0 + pw, y0 + ph), C_BRIGHT, 1)
+                cv2.putText(img, "HAND TRACKING", (x0, y0 - 10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.48 * K, C_WHITE, 1, cv2.LINE_AA)
         cv2.imshow(WIN, img)
 
         k = cv2.waitKey(1) & 0xFF
