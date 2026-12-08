@@ -34,6 +34,7 @@ def _worker():
     smooth_x = smooth_y = None
     last_click = 0.0
     last_scroll = 0.0
+    previous_two_finger_y = None
     print("[Gestures] Active: index finger moves pointer; thumb-index pinch clicks; two fingers scroll.")
     try:
         with hands_api.Hands(static_image_mode=False, max_num_hands=1,
@@ -62,10 +63,16 @@ def _worker():
                     if pinch and time.time()-last_click > 0.7:
                         pyautogui.click()
                         last_click = time.time()
-                    if index_up and middle_up and time.time()-last_scroll > 0.12:
-                        delta = -3 if lm[8].y < lm[6].y - 0.12 else 3
-                        pyautogui.scroll(delta)
-                        last_scroll = time.time()
+                    if index_up and middle_up:
+                        two_finger_y = (lm[8].y + lm[12].y) / 2
+                        if previous_two_finger_y is not None and time.time()-last_scroll > 0.12:
+                            movement = two_finger_y - previous_two_finger_y
+                            if abs(movement) > 0.025:
+                                pyautogui.scroll(-3 if movement < 0 else 3)
+                                last_scroll = time.time()
+                        previous_two_finger_y = two_finger_y
+                    else:
+                        previous_two_finger_y = None
                 time.sleep(0.025)
     except Exception as exc:
         print("[Gestures] Stopped after error:", repr(exc))
