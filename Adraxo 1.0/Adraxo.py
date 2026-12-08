@@ -14,6 +14,23 @@ import urllib.parse
 import webbrowser
 from datetime import datetime
 
+try:
+    import pygame
+    HAS_PYGAME = True
+except Exception:
+    HAS_PYGAME = False
+
+try:
+    import pyttsx3
+    HAS_PYTTSX3 = True
+except Exception:
+    HAS_PYTTSX3 = False
+
+try:
+    import psutil
+except Exception:
+    psutil = None
+
 import cv2
 import ollama
 import pyaudio
@@ -27,19 +44,19 @@ except Exception:
 
 
 # ==================== CONFIG ==================== #
-ASSISTANT_NAME = "Vision"
+ASSISTANT_NAME = "ADRAXO"
 CREATOR_NAME = "Taha"                 # change to your name
-OLLAMA_MODEL = "llama3"               # any model you have pulled with `ollama pull`
+OLLAMA_MODEL = "llama3.2:1b"               # any model you have pulled with `ollama pull`
 MEMORY_FILE = "memory.json"
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-STATE_FILE = os.path.join(tempfile.gettempdir(), "vision_state.txt")   # interface.py reads this
+STATE_FILE = os.path.join(tempfile.gettempdir(), "adraxo_state.txt")   # interface.py reads this
 INTERFACE_PATH = os.path.join(SCRIPT_DIR, "interface.py")
 INTERFACE_ARGS = []                   # e.g. ["--hd"] for Full HD, ["--sd"] for lighter/faster
 
 # ---- Voice ----
 TTS_ENGINE = "edge"                   # "edge" = natural neural voice (recommended) | "macos" = built-in `say`
-EDGE_VOICE = "en-US-ChristopherNeural"  # others: en-US-GuyNeural, en-GB-RyanNeural, en-US-AndrewNeural
+EDGE_VOICE = "en-IN-PrabhatNeural"  # others: en-US-GuyNeural, en-GB-RyanNeural, en-US-AndrewNeural
 EDGE_RATE = "-12%"
 EDGE_PITCH = "-18Hz"
 EDGE_VOLUME = "+50%"
@@ -58,7 +75,7 @@ VOICE_CANDIDATES = ["Ralph", "Daniel", "Alex", "Fred"]   # fallback macOS voices
 VOICE_RATE = 150
 
 # ---- Double clap ----
-CLAP_THRESHOLD = 2000
+CLAP_THRESHOLD = 180
 CLAP_MIN_INTERVAL = 0.1
 CLAP_MAX_INTERVAL = 0.8
 CLAP_DEBOUNCE = 0.05
@@ -74,7 +91,7 @@ COMMAND_LISTEN_TIMEOUT = 4
 COMMAND_PHRASE_TIME = 8
 MAX_AUDIO_FAILURES = 3
 CALIBRATION_INTERVAL = 120
-WAKE_PHRASES = ["hey vision", "hey visions", "a vision", "hey vishon", "hey vizhan"]
+WAKE_PHRASES = ["hey adraxo", "hey adraxo", "a draxo", "hey adraxo", "hey adraxo"]
 
 # ==================== STATE ==================== #
 conversation_mode = False
@@ -101,7 +118,7 @@ VOICE = pick_voice()
 
 
 def set_speaking(flag):
-    """Tell the interface whether Vision is speaking (interface turns red)."""
+    """Tell the interface whether ADRAXO is speaking (interface turns red)."""
     try:
         with open(STATE_FILE, "w") as f:
             f.write("speaking" if flag else "idle")
@@ -217,12 +234,12 @@ def save_memory(memory):
         print("Memory save error:", e)
 
 
-def save_conversation(user_text, vision_reply):
+def save_conversation(user_text, assistant_reply):
     memory = load_memory()
     memory["last_conversation"].append({
         "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "user": user_text,
-        "vision": vision_reply,
+        "vision": assistant_reply,
     })
     memory["last_conversation"] = memory["last_conversation"][-10:]
     save_memory(memory)
@@ -295,49 +312,41 @@ async def _edge_save(text, path):
 
 
 def speak_edge(text):
-    """Neural voice -> optional sox effect -> afplay. Returns False on failure."""
-    mp3 = wav = fx = None
+    """Generate a neural voice and play it using the current operating system."""
+    mp3 = None
     try:
         mp3 = _tmp(".mp3")
         asyncio.run(_edge_save(text, mp3))
-        play_path = mp3
-        if shutil.which("afconvert"):
-            wav = _tmp(".wav")
-            subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@44100", mp3, wav], check=True)
-            play_path = wav
-            if ULTRON_EFFECT and SOX_PATH:
-                fx = _tmp(".wav")
-                subprocess.run([SOX_PATH, wav, fx] + ULTRON_FX, check=True,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                play_path = fx
         set_speaking(True)
-        subprocess.run(["afplay", "-v", str(PLAY_VOLUME), play_path], check=True)
+        if sys.platform == "darwin":
+            subprocess.run(["afplay", mp3], check=True)
+        else:
+            if not HAS_PYGAME:
+                return False
+            if not pygame.mixer.get_init():
+                pygame.mixer.init()
+            pygame.mixer.music.load(mp3)
+            pygame.mixer.music.play()
+            while pygame.mixer.music.get_busy():
+                time.sleep(0.05)
         return True
     except Exception as e:
-        print("Edge voice failed (check internet / edge-tts), falling back to macOS voice:", e)
+        print("Edge voice failed; using offline fallback:", e)
         return False
     finally:
-        _rm(mp3, wav, fx)
+        _rm(mp3)
 
 
-def speak_macos(text):
-    cmd = ["say"] + (["-v", VOICE] if VOICE else []) + ["-r", str(VOICE_RATE), text]
+def speak_platform(text):
     set_speaking(True)
-    subprocess.run(cmd)
-
-
-def speak(text):
-    try:
-        text = str(text).replace("\n", " ").strip().lstrip("-")
-        if not text:
-            return
-        print("vision:", text)
-        if not (TTS_ENGINE == "edge" and HAS_EDGE and speak_edge(text)):
-            speak_macos(text)
-    except Exception as e:
-        print("Speech error:", e)
-    finally:
-        set_speaking(False)
+    if sys.platform == "win32" and HAS_PYTTSX3:
+        engine = pyttsx3.init()
+        engine.say(text)
+        engine.runAndWait()
+    elif sys.platform == "darwin":
+        subprocess.run(["say", text], check=False)
+    else:
+        print("[TTS] No compatible offline speech engine is installed.")
 
 
 def time_greeting():
@@ -544,7 +553,7 @@ def enter_active_mode():
 def exit_active_mode():
     global conversation_mode
     conversation_mode = False
-    print("Vision is idle. Say 'Hey Vision' to resume.")
+    print("ADRAXO is idle. Say 'Hey ADRAXO' to resume.")
 
 
 def run_active_listening_loop():
@@ -862,7 +871,7 @@ def execute_intent(intent, args, original_command):
                 print("-" * 50)
                 print("Time:", item.get("time", "Unknown"))
                 print("You:", item.get("user", ""))
-                print("Vision:", item.get("vision", ""))
+                print("ADRAXO:", item.get("vision", ""))
             reply = "Conversations shown"
         else:
             reply = "No previous conversation found"
@@ -884,7 +893,7 @@ def execute_intent(intent, args, original_command):
         reply = get_battery_status()
 
     elif intent == "sleep":
-        reply = "Understood Sir. Going to sleep. Say Hey Vision to wake me up."
+        reply = "Understood Sir. Going to sleep. Say Hey ADRAXO to wake me up."
         speak(reply)
         exit_active_mode()
 
@@ -982,7 +991,7 @@ def detect_double_clap():
             except Exception:
                 pass
 
-    print("Clap detector running. Clap twice to activate Vision...")
+    print("Clap detector running. Clap twice to activate ADRAXO...")
     clap_count, first_clap_time, last_clap_time = 0, 0.0, 0.0
 
     while True:
@@ -1019,45 +1028,18 @@ def detect_double_clap():
 # ==================== MAIN ==================== #
 def is_wake_phrase(text):
     t = re.sub(r"\s+", " ", re.sub(r"[^a-z ]", " ", text.lower())).strip()
-    return any(p in t for p in WAKE_PHRASES) or t in ("vision", "hey vision")
+    return any(p in t for p in WAKE_PHRASES) or t in ("vision", "hey adraxo")
 
 
-def start_vision():
-    global initial_clap_activation_done
-
+def start_adraxo():
+    """Launch the interface and begin listening immediately."""
     calibrate_microphone_once(force=True)
-
-    if check_clap_device_available():
-        print("Vision is idle. Waiting for a double clap (or press Ctrl+C to quit)...")
-        threading.Thread(target=detect_double_clap, daemon=True).start()
-        while not initial_clap_activation_done:
-            if clap_trigger_event.wait(timeout=0.3):
-                clap_trigger_event.clear()
-                initial_clap_activation_done = True
-                time.sleep(0.5)                       # let the clap thread release the mic
-                open_interface()
-                time.sleep(1.0)
-                speak(f"{time_greeting()} Sir. Vision online. All systems running at optimal performance. What is the plan?")
-                enter_active_mode()
-                run_active_listening_loop()
-    else:
-        print("Clap detection unavailable. Say 'Hey Vision' to activate.")
-        initial_clap_activation_done = True
-
-    print("[Idle] Say 'Hey Vision' to resume listening.")
-    while True:
-        try:
-            word = listen_for_wake_word()
-            if word and is_wake_phrase(word):
-                speak("Yes Sir. I am listening.")
-                enter_active_mode()
-                run_active_listening_loop()
-        except SystemExit:
-            break
-        except Exception as e:
-            print("Main loop error:", e)
-            reset_audio_pipeline(f"main loop error: {e}")
-            time.sleep(0.5)
+    print("ADRAXO is ready. Speak a command now.")
+    open_interface()
+    time.sleep(0.8)
+    speak(f"{time_greeting()}. ADRAXO online. I am listening. What can I do for you?")
+    enter_active_mode()
+    run_active_listening_loop()
 
 
 def main():
