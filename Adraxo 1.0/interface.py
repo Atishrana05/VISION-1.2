@@ -13,8 +13,17 @@ import cv2
 import numpy as np
 
 try:
+    import pyautogui
+    HAS_PYAUTOGUI = True
+    pyautogui.FAILSAFE = True
+    pyautogui.PAUSE = 0
+except Exception:
+    pyautogui = None
+    HAS_PYAUTOGUI = False
+
+try:
     import mediapipe as mp
-    HAS_MP = True
+    HAS_MP = hasattr(mp, "solutions")
 except Exception:  # mediapipe not installed
     HAS_MP = False
 
@@ -621,33 +630,21 @@ class Hands:
 
     def _load_model(self):
         if not HAS_MP:
-            self.status = "MEDIAPIPE NOT INSTALLED"
-            print("mediapipe is not installed (hand tracking disabled):  pip install -U mediapipe")
+            self.status = "MEDIAPIPE VERSION UNSUPPORTED"
+            print("Install compatible MediaPipe: python -m pip install mediapipe==0.10.21")
             return False
         try:
-            from mediapipe.tasks import python as mp_python
-            from mediapipe.tasks.python import vision
-            model = get_model()
-            opts = vision.HandLandmarkerOptions(
-                base_options=mp_python.BaseOptions(model_asset_path=model),
-                running_mode=vision.RunningMode.VIDEO, num_hands=2,
-                min_hand_detection_confidence=0.38, min_hand_presence_confidence=0.38,
-                min_tracking_confidence=0.42)
-            lm = vision.HandLandmarker.create_from_options(opts)
-            self._t0 = time.time()
-            self._last_ts = 0
-
+            hands = mp.solutions.hands.Hands(
+                static_image_mode=False, max_num_hands=2,
+                min_detection_confidence=0.55, min_tracking_confidence=0.55)
             def det(rgb):
-                ts = max(self._last_ts + 1, int((time.time() - self._t0) * 1000))
-                self._last_ts = ts
-                res = lm.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
-                return res.hand_landmarks
+                result = hands.process(rgb)
+                return result.multi_hand_landmarks or []
             self.detect = det
             return True
         except Exception as e:
-            self.status = "HAND MODEL ERROR (see terminal)"
+            self.status = "HAND TRACKING ERROR (see terminal)"
             print("Hand tracking failed to start:", repr(e))
-            print("Download the model manually and place it next to interface.py:\n  ", MODEL_URL)
             return False
 
     def _run(self):
@@ -688,9 +685,22 @@ class Hands:
         info = []
         for lm in hands:
             size = max(self.d(lm[0], lm[9]), 1e-4)
-            pinch = self.d(lm[4], lm[8]) / size < 0.55           # loose threshold = easy pinch
+            pinch = self.d(lm[4], lm[8]) / size < 0.38           # loose threshold = easy pinch
             pp = ((lm[4].x + lm[8].x) / 2, (lm[4].y + lm[8].y) / 2)
             info.append((pinch, (lm[9].x, lm[9].y), pp))
+            index_up = lm[8].y < lm[6].y
+            middle_up = lm[12].y < lm[10].y
+            ring_down = lm[16].y > lm[14].y
+            if HAS_PYAUTOGUI and index_up and ring_down and not middle_up:
+                sw, sh = pyautogui.size()
+                tx = max(0, min(sw - 1, int(lm[8].x * sw)))
+                ty = max(0, min(sh - 1, int(lm[8].y * sh)))
+                self.mouse_x = tx if not hasattr(self, "mouse_x") else int(0.7 * self.mouse_x + 0.3 * tx)
+                self.mouse_y = ty if not hasattr(self, "mouse_y") else int(0.7 * self.mouse_y + 0.3 * ty)
+                pyautogui.moveTo(self.mouse_x, self.mouse_y, duration=0)
+            if HAS_PYAUTOGUI and pinch and time.time() - getattr(self, "last_click", 0) > 0.8:
+                pyautogui.click()
+                self.last_click = time.time()
             for a, b in HAND_CONNECTIONS:
                 cv2.line(frame, (int(lm[a].x * fw), int(lm[a].y * fh)),
                          (int(lm[b].x * fw), int(lm[b].y * fh)), (255, 255, 255), 2)
