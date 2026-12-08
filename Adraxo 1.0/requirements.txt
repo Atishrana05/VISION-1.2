@@ -6,3 +6,8 @@ ollama
 edge-tts
 mediapipe
 certifi
+pygame
+pyttsx3
+psutil
+pycaw
+pyautogui
