@@ -477,7 +477,7 @@ Allowed action types:
 - battery: value is empty
 - system_info: value is empty
 - type_text: value is the exact text to type in the currently focused window
-- hotkey: value is one of ctrl+l, ctrl+t, ctrl+w, ctrl+c, ctrl+v, ctrl+a, ctrl+z, ctrl+s, ctrl+f, win+e, enter, esc, tab
+- hotkey: value is one of ctrl+l, ctrl+t, ctrl+c, ctrl+v, ctrl+a, ctrl+z, ctrl+s, ctrl+f, win+e, esc, tab
 - remember: value is a short note to save
 Use up to 4 actions, in order. For ordinary conversation/questions, return actions as [] and write a natural reply.
 Do not invent file contents, URLs, app names, or task completion. Never plan deleting, overwriting, sending messages, purchases, payments, shutdown, registry edits, shell commands, arbitrary code, or security changes. If the user requests an unsupported or risky action, return actions [] and explain that you need to handle it safely or need more details.
@@ -947,10 +947,10 @@ WINDOWS_APPS = {
     "vscode": "code", "paint": "mspaint", "task_manager": "taskmgr",
 }
 SAFE_HOTKEYS = {
-    "ctrl+l": ("ctrl", "l"), "ctrl+t": ("ctrl", "t"), "ctrl+w": ("ctrl", "w"),
+    "ctrl+l": ("ctrl", "l"), "ctrl+t": ("ctrl", "t"),
     "ctrl+c": ("ctrl", "c"), "ctrl+v": ("ctrl", "v"), "ctrl+a": ("ctrl", "a"),
     "ctrl+z": ("ctrl", "z"), "ctrl+s": ("ctrl", "s"), "ctrl+f": ("ctrl", "f"),
-    "win+e": ("win", "e"), "enter": ("enter",), "esc": ("esc",), "tab": ("tab",),
+    "win+e": ("win", "e"), "esc": ("esc",), "tab": ("tab",),
 }
 
 
