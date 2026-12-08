@@ -507,7 +507,8 @@ If a request is ambiguous, ask one short follow-up in reply and return actions [
             actions = []
         return {
             "reply": str(data.get("reply", "")).strip(),
-            "actions": [a for a in actions[:4] if isinstance(a, dict)],
+            "suggestion": str(data.get("suggestion", "")).strip(),
+            "actions": [a for a in actions[:6] if isinstance(a, dict)],
         }
     except Exception as e:
         print("[Planner] Local task planning failed:", repr(e))
