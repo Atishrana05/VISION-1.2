@@ -1,10 +1,10 @@
 SpeechRecognition
 PyAudio
-opencv-python
+opencv-contrib-python==4.10.0.84
 numpy
 ollama
 edge-tts
-mediapipe
+mediapipe==0.10.21
 certifi
 pygame
 pyttsx3
