@@ -197,6 +197,8 @@ def offline_transcribe(audio):
         candidates = [
             os.environ.get("ADRAXO_VOSK_MODEL", ""),
             os.path.join(SCRIPT_DIR, "models", "vosk-model-small-en-us-0.15"),
+            os.path.join(os.environ.get("SystemDrive", "C:"), "ADRAXO_AI_Phase1", "models",
+                         "vosk-model-small-en-us-0.15"),
             os.path.join(os.path.expanduser("~"), "ADRAXO_AI_Phase1", "models",
                          "vosk-model-small-en-us-0.15"),
         ]
