@@ -11,6 +11,7 @@ ADRAXO is a Python desktop voice assistant for Windows. It opens its animated ho
 - Local memory for your name, notes and recent conversations
 - Local AI chat through [Ollama](https://ollama.com)
 - Neural voice through edge-tts, with pyttsx3 as an offline Windows fallback
+- Offline speech recognition through Vosk when a local model is available; online recognition is used as a fallback
 
 ## Windows setup
 
@@ -38,7 +39,7 @@ Run ADRAXO:
 .\.venv\Scripts\python.exe Adraxo.py
 \`\`\`
 
-ADRAXO should open its interface, greet you and begin listening. Speech recognition and neural voice need an internet connection; Ollama must be running for local AI answers.
+ADRAXO should open its interface, greet you and begin listening. Vosk speech recognition works offline when its model folder is present. ADRAXO checks `models/vosk-model-small-en-us-0.15` inside this project and `~/ADRAXO_AI_Phase1/models/vosk-model-small-en-us-0.15`. You can also set `ADRAXO_VOSK_MODEL` to another model folder. If no local model is found, speech recognition falls back to Google's online service. Neural voice through edge-tts needs internet; pyttsx3 is the offline fallback. Ollama must be running for local AI answers.
 
 ## Windows audio permissions
 
@@ -71,8 +72,9 @@ MIT – see LICENSE.
 
 Default gestures:
 - Point with the index finger (ring finger folded) to move the pointer.
-- Pinch thumb and index finger to click.
-- Raise index and middle fingers to scroll.
+- Pinch thumb and index finger once to click.
+- Raise index and middle fingers and move your hand vertically to scroll.
+- The interface shows a live hand-camera preview and tracker status to help diagnose gesture issues.
 
 To disable gesture control for a session, set `$env:ADRAXO_GESTURES="0"` before launching ADRAXO.
 To remove auto-start, run: `powershell -ExecutionPolicy Bypass -File .\\uninstall_autostart.ps1`.
