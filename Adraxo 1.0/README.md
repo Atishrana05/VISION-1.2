@@ -20,8 +20,8 @@ Open this folder in VS Code and run:
 
 \`\`\`powershell
 python -m venv .venv
-.\\.venv\\Scripts\\python.exe -m pip install --upgrade pip
-.\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 \`\`\`
 
 Activation is optional. Calling the virtual-environment Python directly avoids PowerShell execution-policy problems.
@@ -35,7 +35,7 @@ ollama pull llama3.2:1b
 Run ADRAXO:
 
 \`\`\`powershell
-.\\.venv\\Scripts\\python.exe Adraxo.py
+.\.venv\Scripts\python.exe Adraxo.py
 \`\`\`
 
 ADRAXO should open its interface, greet you and begin listening. Speech recognition and neural voice need an internet connection; Ollama must be running for local AI answers.
