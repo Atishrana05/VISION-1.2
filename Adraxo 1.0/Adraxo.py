@@ -1008,7 +1008,8 @@ def _safe_user_file_path(value):
 
 def execute_planned_action(action):
     kind = str(action.get("type", "")).lower().strip()
-    value = str(action.get("value", "") or "").strip()
+    raw_value = action.get("value", "")
+    value = str(raw_value or "").strip() if not isinstance(raw_value, dict) else ""
 
     if kind == "open_app":
         app = WINDOWS_APPS.get(value.lower())
