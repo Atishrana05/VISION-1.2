@@ -45,7 +45,7 @@ except Exception:
 
 # ==================== CONFIG ==================== #
 ASSISTANT_NAME = "ADRAXO"
-CREATOR_NAME = "Taha"                 # change to your name
+CREATOR_NAME = "Atish Rana"                 # change to your name
 OLLAMA_MODEL = "llama3.2:1b"               # any model you have pulled with `ollama pull`
 MEMORY_FILE = "memory.json"
 
@@ -241,7 +241,7 @@ def save_conversation(user_text, assistant_reply):
     memory["last_conversation"].append({
         "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "user": user_text,
-        "vision": assistant_reply,
+        "assistant": assistant_reply,
     })
     memory["last_conversation"] = memory["last_conversation"][-10:]
     save_memory(memory)
@@ -349,6 +349,22 @@ def speak_platform(text):
         subprocess.run(["say", text], check=False)
     else:
         print("[TTS] No compatible offline speech engine is installed.")
+
+
+def speak(text):
+    """Speak text using Edge neural voice, then a local OS voice as fallback."""
+    try:
+        message = str(text).replace("\\n", " ").strip().lstrip("-")
+        if not message:
+            return
+        print("ADRAXO:", message)
+        if TTS_ENGINE == "edge" and HAS_EDGE and speak_edge(message):
+            return
+        speak_platform(message)
+    except Exception as e:
+        print("Speech error:", e)
+    finally:
+        set_speaking(False)
 
 
 def time_greeting():
