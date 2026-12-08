@@ -721,10 +721,10 @@ NUM_WORDS = {"zero": 0, "ten": 10, "twenty": 20, "thirty": 30, "forty": 40, "fif
 QUESTION_STARTS = ("what", "why", "how", "who", "when", "where", "which", "tell me", "explain",
                    "kya", "kaun", "kyun", "kyu", "kaise", "kitna", "kitne", "kab", "kahan", "batao")
 
-SLEEP_RE = re.compile(r"\b(?:go to sleep|sleep mode|sleep now|sleep vision|vision sleep|stop listening|"
+SLEEP_RE = re.compile(r"\b(?:go to sleep|sleep mode|sleep now|sleep adraxo|adraxo sleep|stop listening|"
                       r"so jao|so ja|chup ho jao|chup ho ja|chup raho|take a break)\b")
-STOP_RE = re.compile(r"\b(?:(?:stop|exit|quit|shut ?down|terminate|close|band)\s+(?:karo\s+)?vision|"
-                     r"vision\s+(?:stop|exit|quit|shut ?down|terminate|band(?:\s+(?:karo|ho\s+jao|kar\s+do))?)|"
+STOP_RE = re.compile(r"\b(?:(?:stop|exit|quit|shut ?down|terminate|close|band)\s+(?:karo\s+)?adraxo|"
+                     r"adraxo\s+(?:stop|exit|quit|shut ?down|terminate|band(?:\s+(?:karo|ho\s+jao|kar\s+do))?)|"
                      r"exit program|quit program)\b")
 
 
